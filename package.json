@@ -1,0 +1,54 @@
+{
+  "name": "@kcck/dsh-session-move",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "DSH plugin: move a session (conversation) to another project from the sidebar ⋯ menu or by drag & drop.",
+  "license": "MIT",
+  "author": "kcck-tools",
+  "icon": "icon.svg",
+  "keywords": ["dsh", "deepseek", "plugin", "session-move", "sidebar", "workspace"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kcck-tools/dsh-session-move"
+  },
+  "homepage": "https://github.com/kcck-tools/dsh-session-move",
+  "bugs": {
+    "url": "https://github.com/kcck-tools/dsh-session-move/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "guard.js",
+    "session-move-host.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/en.json",
+    "locale/zh.json",
+    "README.md",
+    "LICENSE",
+    "package.json"
+  ],
+  "scripts": {
+    "check": "node --check index.js && node --check guard.js && node --check session-move-host.js && node --check client.js",
+    "test": "node --test test/session-move-host.test.mjs test/index.test.mjs && node test/session-move-smoke.mjs"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

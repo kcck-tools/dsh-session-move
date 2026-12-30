@@ -1,0 +1,6 @@
+# dsh-session-move bundle layer: one Host + Client row.
+# The row name must equal this package's own name exactly so the loader resolves
+# it as a bare package from the profile's node_modules.
+- insert:
+    - id: dsh-session-move
+      name: '@kcck/dsh-session-move'

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session move",
+    "description": "Move a session to another project from the sidebar conversation ⋯ menu or by dragging it onto a project folder header row. Running sessions or sessions awaiting approval/answers cannot be moved. Moving rewrites the session log header cwd, the session directory, and the workspace registry index, and rolls back on failure."
+  }
+}
