@@ -1,9 +1,12 @@
 {
   "name": "@kcck/dsh-session-move",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "DSH plugin: move a session (conversation) to another project from the sidebar ⋯ menu or by drag & drop.",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "author": "kcck-tools",
   "icon": "icon.svg",
   "keywords": ["dsh", "deepseek", "plugin", "session-move", "sidebar", "workspace"],

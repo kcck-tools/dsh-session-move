@@ -41,7 +41,7 @@ const {
   STAGING_DIRNAME,
 } = await import('../session-move-host.js')
 
-const { checkSessionMoveRequest } = await import('../guard.js')
+const { checkSessionMoveRequest, isAllowedHostName } = await import('../guard.js')
 
 const CHECKSUM_OPTIONS = { params: { [zlibConstants.ZSTD_c_checksumFlag]: 1 } }
 /* ------------------------------------------------------------------ */
@@ -1767,6 +1767,27 @@ test('Q4 当前项目目录 missing 时仍显示且 isCurrent:true、disabled:tr
 /* 12. Security headers, 64KB streaming cap, diagnostics               */
 /* ------------------------------------------------------------------ */
 
+test('isAllowedHostName: only loopback hosts (localhost / 127.0.0.0/8 / ::1) are allowed', () => {
+  for (const hostname of ['localhost', 'LOCALHOST', '127.0.0.1', '127.0.0.2', '127.255.255.254', '::1']) {
+    assert.equal(isAllowedHostName(hostname), true, hostname)
+  }
+  for (const hostname of [
+    '', ' ', '192.168.1.5', '192.168.1.20', '10.0.0.1', '172.16.0.1', '0.0.0.0', '169.254.1.1',
+    '8.8.8.8', '1.1.1.1', '::', '::2', 'fe80::1', '2001:4860:4860::8888', '::ffff:127.0.0.1',
+    'evil.example', 'localhost.evil.example', '127.0.0.1.evil.example', '127.0.0.1 ', '127.1', null, undefined,
+  ]) {
+    assert.equal(isAllowedHostName(hostname), false, String(hostname))
+  }
+  const ok = (host) => checkSessionMoveRequest({ headers: { host } }).ok
+  for (const host of ['127.0.0.1:3000', '127.0.0.2:3000', 'localhost:3000', '[::1]:3000']) assert.equal(ok(host), true, host)
+  for (const host of ['192.168.1.5:3000', '0.0.0.0:3000', '8.8.8.8:3000', '[2001:4860:4860::8888]:3000', 'evil.example:3000']) {
+    const result = checkSessionMoveRequest({ headers: { host } })
+    assert.equal(result.ok, false, host)
+    assert.equal(result.status, 403, host)
+    assert.equal(result.error, 'HostNotAllowed', host)
+  }
+})
+
 test('安全头：Host/sec-fetch-site/Origin/自定义头/content-type/方法 全部按表拒绝；正常请求 200', async () => {
   const w = makeWorld()
   const ctx = w.ctx
@@ -1779,6 +1800,14 @@ test('安全头：Host/sec-fetch-site/Origin/自定义头/content-type/方法 �
     })
     assert.equal(listed.status, 200)
     assert.equal(listed.json.ok, true)
+    // Loopback Host variants all pass the guard (localhost / 127.0.0.0/8 / ::1).
+    for (const host of ['127.0.0.2:3000', 'localhost:3000', '[::1]:3000']) {
+      const allowed = await callRoute(routes, SESSION_MOVE_WORKSPACES_PATH, {
+        url: SESSION_MOVE_WORKSPACES_PATH + '?sessionId=' + w.sessionId,
+        headers: { host },
+      })
+      assert.equal(allowed.status, 200, host)
+    }
     const statAfterList = w.persistence.state.statCalls
     const listCallsAfterList = w.registry.listCalls
 
@@ -1788,6 +1817,16 @@ test('安全头：Host/sec-fetch-site/Origin/自定义头/content-type/方法 �
     })
     assert.equal(badHost.status, 403)
     assert.equal(badHost.json.code, 'HostNotAllowed')
+
+    // Non-loopback IPs are refused too: only localhost / 127.0.0.0/8 / ::1 are allowed.
+    for (const host of ['192.168.1.5:3000', '0.0.0.0:3000', '8.8.8.8:3000', '[2001:4860:4860::8888]:3000']) {
+      const refused = await callRoute(routes, SESSION_MOVE_WORKSPACES_PATH, {
+        url: SESSION_MOVE_WORKSPACES_PATH + '?sessionId=' + w.sessionId,
+        headers: { host },
+      })
+      assert.equal(refused.status, 403, host)
+      assert.equal(refused.json.code, 'HostNotAllowed', host)
+    }
 
     const crossSite = await callRoute(routes, SESSION_MOVE_MOVE_PATH, {
       method: 'POST',

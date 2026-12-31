@@ -4,6 +4,21 @@ DeepSeek Harness (DSH) 插件：把一条会话（对话）移动到另一个项
 
 只做一件事——**会话移动到项目**。本包从 `ui-tweaks` 中拆出，原始版权归 `kcck-tools` 所有，以 MIT 许可证发布。
 
+## ⚠️ 迁移警告与备份提示（重要）
+
+**先禁用旧 `@local/dsh-ui-tweaks` 的 `sessionMove` 功能，再启用本包**
+
+- 本包从 `@local/dsh-ui-tweaks` 的 `sessionMove` 功能拆出。旧 `ui-tweaks` 与本包都注册 `/dsh-session-move/*` 同名宿主路由，也都会注册侧栏「📁 移动到项目 ▸」菜单项与左键拖拽入口——同时启用会出现**两套 UI 入口**与**路由冲突**（请求落到哪个实现不可控）。
+- 迁移步骤：打开「界面小件」插件详情页把 `sessionMove` 开关关掉（或改 `features.json` 的 `"sessionMove": false`，或整包禁用旧 `ui-tweaks`）→ 重载/重启 DSH 后再安装并启用本包。最稳是**先整体禁用旧包对应功能（或整包）再装新包**。
+- 旧 `ui-tweaks` 的暂存目录是 `$DSH_HOME/.ui-tweaks-session-move-staging`，本包的暂存目录是 `$DSH_HOME/.dsh-session-move-staging`，二者独立、不会互相误恢复；但迁移前请确认旧暂存目录里没有在途会话残留。
+- 反向迁移同理：先停用/移除本包，再重新开启 `ui-tweaks` 的 `sessionMove`。
+
+**备份提示：移动会改会话数据，重要会话请先备份**
+
+- 移动会迁移 `$DSH_HOME/sessions` 下的会话目录、改写会话日志首帧（header）里的 `cwd`、更新工作区注册表索引与 attach/detach 账本（以及 live 会话的 header / `workingDirectory`）。
+- **重要会话请先备份**（至少备份 `$DSH_HOME/sessions` 与对应 profile 的工作区状态/注册表）再移动。
+- 移动中途进程崩溃时，下次启动的**自动恢复只补目录搬迁，不重建工作区注册表**（注册表在启动早期已扫描完 headers，补完的会话在侧栏里的归属可能需再重启一次或刷新视图后才完全同步）；若目标位置已存在同名目录则留在暂存原地并记 warn，不覆盖。
+
 ## 功能
 
 - **侧栏 `⋯` 菜单**：鼠标移到左侧某条会话 → 点该行 `⋯` → 菜单出现「📁 移动到项目 ▸」。悬停约 150ms 或点击展开二级项目列表。
@@ -54,17 +69,18 @@ dsh plugin --profile desktop add @kcck/dsh-session-move
 - **启动恢复**：进程在「移到暂存区」之后、「移到目标」之前退出时，下次 Host 启动会把暂存目录中带合法新 header 的会话目录补完；目标已存在同名目录时保留在暂存原地并记录 warn，不覆盖。自动补完只做目录搬迁，不重建工作区注册表索引/账本，所以侧栏归属可能需再次重启或刷新视图后完全同步。
 - **暂存目录**：`$DSH_HOME/.dsh-session-move-staging`（本插件独立命名，避免与其他 session-move 插件争抢暂存目录 / 误恢复对方在途会话）。
 - **依赖 DSH 版本**：Host 依赖 `webServer`、`workspaceRegistry`、`sessionPersistence`、`sessions`、`agents`、`workingDirectory`、`waterfall` 等服务，Client 依赖 `sidebar.workspaces.session.menu.item` 槽位与 `@deepseek-ai/dsh-client-ui-primitives` 的 `MenuItemButton`（缺失时回退为普通按钮）。缺少必要 Host 服务时三条路由返回 503 `session-move/unavailable`。
-- **HTTP 路由**（仅本机回环 Host）：
+- **HTTP 路由**（**仅本机回环 Host**：`localhost`、IPv4 回环 `127.0.0.0/8`（如 127.0.0.1、127.0.0.2）、IPv6 回环 `[::1]`；局域网 `192.168.x.x` / `0.0.0.0` / 公网 IP / 非回环 IPv6 / 任意域名一律 403 `HostNotAllowed`）：
   - `GET /dsh-session-move/workspaces?sessionId=`
   - `POST /dsh-session-move/move`
   - `GET /dsh-session-move/diagnostics?sessionId=&targetWorkspaceId=`
   - 与 `ui-tweaks` 共享同一套 Host/Origin/sec-fetch-site 校验逻辑；POST 还要求 `content-type: application/json` 和自定义头 `x-dsh-session-move: 1`，请求体流式上限 64KB（超出 413）。
+- **Node.js `>=22.15.0`**（`package.json` 的 `engines.node` 与此一致）：会话日志 header 的 zstd 读写使用 `node:zlib` 的 zstd API（`zstdCompressSync` / `zstdDecompressSync`，Node 22.15 起提供）。
 - **无功能开关**：本包只包含会话移动功能，不包含重启按钮、结项标记、草稿暂存、消息删除或 `features.json`。
 - **隔离验证**：已在 compact-lab 隔离 profile 安装并启动，Host 路由成功注册并响应；客户端 UI 以单元测试和假 DOM 冒烟测试为准，未在 desktop profile 与真实用户数据上做页面交互验证。
 
 ## 测试
 
-在包目录下执行（需要 Node.js，建议 Node 22+；测试用到 `node:zlib` 的 zstd API）：
+在包目录下执行（需要 Node.js `>=22.15.0`；测试与会话 header 的 zstd 读写用到 `node:zlib` 的 zstd API，Node 22.15 起提供）：
 
 ```bash
 # 语法检查
@@ -73,7 +89,7 @@ node --check guard.js
 node --check session-move-host.js
 node --check client.js
 
-# 宿主端纯函数 / 路由测试（42 项）
+# 宿主端纯函数 / 路由测试（43 项）
 node --test test/session-move-host.test.mjs
 
 # 宿主入口 apply() 挂载检查
@@ -86,7 +102,7 @@ node test/session-move-smoke.mjs
 npm test
 ```
 
-本地测试结果：`node --check` 全部通过，宿主端测试 42/42 通过，宿主入口 `apply()` 测试 1/1 通过，客户端冒烟输出 `SESSION_MOVE_SMOKE_PASS`。
+本地测试结果：`node --check` 全部通过，宿主端测试 43/43 通过，宿主入口 `apply()` 测试 1/1 通过，客户端冒烟输出 `SESSION_MOVE_SMOKE_PASS`。
 
 ## 文件结构
 

@@ -5,8 +5,8 @@
  * standalone plugin. The desktop WebView reaches the Host through a
  * custom scheme proxy that strips `Origin` / `Sec-Fetch-Site` and forwards to
  * `127.0.0.1:<port>`, so a missing Origin is normal. A DNS-rebinding page,
- * however, sends a Host naming the attacker's domain, so only loopback names or
- * IP literals are accepted. An Origin, when present, must equal the Host
+ * however, sends a Host naming the attacker's domain, so only loopback hosts
+ * (`localhost`, `127.0.0.0/8`, `::1`) are accepted. An Origin, when present, must equal the Host
  * authority; `cross-site` fetch metadata is refused; POST adds JSON content type
  * and our custom header (a cross-site non-simple request needs a preflight this
  * server never grants).
@@ -44,11 +44,13 @@ export function parseRequestHost(rawHost) {
   return { host, hostname, port: url.port, authority: url.host.toLowerCase() }
 }
 
-/** Loopback names and IP literals only: a DNS-rebinding Host is refused. */
+/** Loopback hosts only (`localhost`, IPv4 `127.0.0.0/8`, IPv6 `::1`): any other IP or a DNS-rebinding Host is refused. */
 export function isAllowedHostName(hostname) {
   if (typeof hostname !== 'string' || hostname === '') return false
-  if (hostname === 'localhost') return true
-  return isIP(hostname) !== 0
+  const name = hostname.toLowerCase()
+  if (name === 'localhost') return true
+  if (isIP(name) === 4) return name.split('.')[0] === '127'
+  return name === '::1'
 }
 
 /** Whether an Origin header names the same authority as the Host header. */
@@ -80,7 +82,7 @@ export function checkSessionMoveRequest(req, options = {}) {
   const headers = (req && req.headers) || {}
   const parsedHost = parseRequestHost(firstHeader(headers.host))
   if (!parsedHost || !isAllowedHostName(parsedHost.hostname)) {
-    return { ok: false, status: 403, error: 'HostNotAllowed', message: '拒绝访问：Host 必须是本机回环或 IP 地址' }
+    return { ok: false, status: 403, error: 'HostNotAllowed', message: '拒绝访问：Host 必须是本机回环地址（localhost、127.0.0.0/8 或 ::1）' }
   }
   const site = firstHeader(headers['sec-fetch-site']).toLowerCase()
   if (site === 'cross-site') {
